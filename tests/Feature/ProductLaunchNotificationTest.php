@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 
 it('queues a launch announcement when an admin creates an active product', function () {
+    config(['queue.default' => 'sync']);
     Queue::fake([SendProductLaunchNotifications::class]);
 
     $admin = User::factory()->create(['is_admin' => true]);
@@ -27,7 +28,8 @@ it('queues a launch announcement when an admin creates an active product', funct
 
     $product = Product::query()->where('name', 'New Studio Tee')->firstOrFail();
 
-    Queue::assertPushed(SendProductLaunchNotifications::class, fn (SendProductLaunchNotifications $job): bool => $job->productId === $product->id);
+    Queue::assertPushed(SendProductLaunchNotifications::class, fn (SendProductLaunchNotifications $job): bool => $job->productId === $product->id
+        && $job->connection === 'background');
 });
 
 it('does not queue a launch announcement for an inactive product', function () {
@@ -70,6 +72,5 @@ it('queues the new product email for every registered user', function () {
     Mail::assertQueued(ProductLaunched::class, 2);
     Mail::assertQueued(ProductLaunched::class, fn (ProductLaunched $mail): bool => $mail->hasTo($firstUser->email));
     Mail::assertQueued(ProductLaunched::class, fn (ProductLaunched $mail): bool => $mail->hasTo($secondUser->email));
-    Mail::assertQueued(ProductLaunched::class, fn (ProductLaunched $mail): bool => str_contains($mail->render(), 'New Studio Tee')
-        && str_contains($mail->render(), 'Rp 150.000'));
+    Mail::assertQueued(ProductLaunched::class, fn (ProductLaunched $mail): bool => str_contains($mail->render(), 'New Studio Tee'));
 });

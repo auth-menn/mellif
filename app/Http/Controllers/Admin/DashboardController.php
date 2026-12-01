@@ -50,13 +50,6 @@ class DashboardController extends Controller
                 default => 'DATE(created_at)',
             },
         };
-        $revenueBuckets = Order::query()
-            ->where('qris_payment_status', 'paid')
-            ->whereBetween('created_at', [$periodStart, $periodEnd])
-            ->selectRaw("{$bucketExpression} as bucket, SUM(subtotal) as revenue, COUNT(*) as orders")
-            ->groupByRaw($bucketExpression)
-            ->get()
-            ->keyBy(fn ($record): string => (string) $record->bucket);
         $periodCount = match ($period) {
             'weekly' => 7,
             'yearly' => 12,
@@ -65,7 +58,7 @@ class DashboardController extends Controller
 
         return Inertia::render('admin/dashboard', [
             'period' => $period,
-            'stats' => [
+            'stats' => Inertia::defer(fn (): array => [
                 'orders_today' => Order::query()->whereDate('created_at', today())->count(),
                 'pending_orders' => Order::query()->where('status', 'pending_payment')->count(),
                 'products' => Product::query()->count(),
@@ -79,38 +72,48 @@ class DashboardController extends Controller
                     ->where('qris_payment_status', 'paid')
                     ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
                     ->sum('subtotal'),
-            ],
-            'revenueTrend' => collect(range(0, $periodCount - 1))->map(function (int $index) use ($period, $today, $revenueBuckets): array {
-                $date = match ($period) {
-                    'weekly' => $today->copy()->startOfWeek(Carbon::MONDAY)->addDays($index),
-                    'yearly' => $today->copy()->startOfYear()->addMonths($index),
-                    default => $today->copy()->startOfMonth()->addDays($index),
-                };
-                $bucket = match ($period) {
-                    'yearly' => (string) ($index + 1),
-                    default => $date->toDateString(),
-                };
-                $record = $revenueBuckets->get($bucket);
+            ]),
+            'revenueTrend' => Inertia::defer(function () use ($period, $today, $periodStart, $periodEnd, $bucketExpression, $periodCount): array {
+                $revenueBuckets = Order::query()
+                    ->where('qris_payment_status', 'paid')
+                    ->whereBetween('created_at', [$periodStart, $periodEnd])
+                    ->selectRaw("{$bucketExpression} as bucket, SUM(subtotal) as revenue, COUNT(*) as orders")
+                    ->groupByRaw($bucketExpression)
+                    ->get()
+                    ->keyBy(fn ($record): string => (string) $record->bucket);
 
-                return [
-                    'date' => $date->toIso8601String(),
-                    'label' => match ($period) {
-                        'weekly' => $date->toDateString(),
-                        'yearly' => $date->format('n'),
-                        default => $date->format('j'),
-                    },
-                    'revenue' => (int) ($record?->revenue ?? 0),
-                    'orders' => (int) ($record?->orders ?? 0),
-                ];
-            })->values(),
-            'ordersByStatus' => Order::query()
+                return collect(range(0, $periodCount - 1))->map(function (int $index) use ($period, $today, $revenueBuckets): array {
+                    $date = match ($period) {
+                        'weekly' => $today->copy()->startOfWeek(Carbon::MONDAY)->addDays($index),
+                        'yearly' => $today->copy()->startOfYear()->addMonths($index),
+                        default => $today->copy()->startOfMonth()->addDays($index),
+                    };
+                    $bucket = match ($period) {
+                        'yearly' => (string) ($index + 1),
+                        default => $date->toDateString(),
+                    };
+                    $record = $revenueBuckets->get($bucket);
+
+                    return [
+                        'date' => $date->toIso8601String(),
+                        'label' => match ($period) {
+                            'weekly' => $date->toDateString(),
+                            'yearly' => $date->format('n'),
+                            default => $date->format('j'),
+                        },
+                        'revenue' => (int) ($record?->revenue ?? 0),
+                        'orders' => (int) ($record?->orders ?? 0),
+                    ];
+                })->values()->all();
+            }),
+            'ordersByStatus' => Inertia::defer(fn () => Order::query()
                 ->selectRaw('status, COUNT(*) as total')
                 ->groupBy('status')
-                ->pluck('total', 'status'),
-            'recentOrders' => Order::query()->with('user:id,name')->latest()->limit(5)->get([
+                ->pluck('total', 'status')),
+            'recentOrders' => Inertia::defer(fn () => Order::query()->with('user:id,name')->latest()->limit(5)->get([
                 'id', 'user_id', 'order_number', 'total', 'status', 'created_at',
-            ]),
-            'manualReviewOrders' => Order::query()
+            ])),
+            'manualReviewOrders' => Inertia::defer(fn () => Order::query()
                 ->with('user:id,name')
                 ->where('qris_payment_status', 'paid')
                 ->where(function ($query): void {
@@ -129,7 +132,7 @@ class DashboardController extends Controller
                     'created_at' => $order->created_at,
                     'customer' => $order->user?->name,
                     'reason' => in_array($order->status, ['cancelled', 'rejected'], true) ? 'paid_after_cancellation' : 'insufficient_stock',
-                ]),
+                ])),
         ]);
     }
 }

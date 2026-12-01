@@ -13,6 +13,33 @@ it('forbids non-admin users from the admin area', function () {
     $this->actingAs(User::factory()->create())->get(route('admin.dashboard'))->assertForbidden();
 });
 
+it('limits the admin order list to the fields shown in its table', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+    $customer = User::factory()->create();
+    $order = Order::query()->create([
+        'user_id' => $customer->id,
+        'order_number' => 'MLF-ADMIN-ORDER-LIST',
+        'recipient_name' => 'Customer',
+        'phone' => '081234567890',
+        'address' => 'Surabaya',
+        'shipping_courier' => 'JNE',
+        'shipping_cost' => 18000,
+        'payment_method' => 'QRIS',
+        'subtotal' => 100000,
+        'total' => 118000,
+        'status' => 'pending_payment',
+        'qris_string' => str_repeat('Q', 10000),
+    ]);
+
+    $this->actingAs($admin)->get(route('admin.orders.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('orders.data.0.id', $order->id)
+            ->where('orders.data.0.order_number', 'MLF-ADMIN-ORDER-LIST')
+            ->where('orders.data.0.user.name', $customer->name)
+            ->missing('orders.data.0.address')
+            ->missing('orders.data.0.qris_string'));
+});
+
 it('creates a product with ordered uploaded images and variants', function () {
     Storage::fake('public');
     $admin = User::factory()->create();

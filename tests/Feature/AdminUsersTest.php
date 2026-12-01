@@ -32,9 +32,11 @@ it('shows customer contact and order activity to admins', function () {
             ->where('users.data.0.email', 'customer-one@example.com')
             ->where('users.data.0.phone', '081234567890')
             ->where('users.data.0.orders_count', 1)
-            ->where('stats.total', 2)
-            ->where('stats.verified', 1)
-            ->where('stats.withOrders', 1));
+            ->missing('stats')
+            ->loadDeferredProps(fn ($deferred) => $deferred
+                ->where('stats.total', 2)
+                ->where('stats.verified', 1)
+                ->where('stats.withOrders', 1)));
 });
 
 it('forbids customers from viewing the admin user monitor', function () {

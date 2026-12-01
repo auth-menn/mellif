@@ -93,6 +93,7 @@ export default function ProductsIndex({
                 </form>
                 <Link
                     href={adminRoutes.products.create.url()}
+                    prefetch
                     className="bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
                 >
                     {t('admin.addProduct')}
@@ -191,6 +192,7 @@ export default function ProductsIndex({
                                             href={adminRoutes.products.edit.url(
                                                 { product: product.id },
                                             )}
+                                            prefetch
                                             className="font-medium text-primary underline underline-offset-2"
                                         >
                                             {t('admin.edit')}
@@ -229,6 +231,7 @@ export default function ProductsIndex({
                     <Link
                         key={`${link.label}-${index}`}
                         href={link.url ?? '#'}
+                        prefetch={Boolean(link.url)}
                         preserveState
                         className={`border border-input px-3 py-2 text-sm ${link.active ? 'bg-primary font-semibold text-primary-foreground' : 'bg-card text-foreground hover:bg-muted'} ${!link.url ? 'pointer-events-none text-muted-foreground' : ''}`}
                         dangerouslySetInnerHTML={{ __html: link.label }}

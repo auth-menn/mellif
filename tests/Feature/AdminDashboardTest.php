@@ -68,17 +68,20 @@ it('shows confirmed revenue trends and order status totals to admins', function 
         ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
         ->assertInertia(fn ($page) => $page
             ->component('admin/dashboard')
-            ->where('stats.revenue_today', 50000)
-            ->where('stats.revenue_month', 75000)
-            ->where('stats.pending_orders', 1)
-            ->where('stats.customers', 2)
             ->where('period', 'monthly')
-            ->has('revenueTrend', 31)
-            ->where('revenueTrend.0.label', '1')
-            ->where('revenueTrend.15.revenue', 25000)
-            ->where('revenueTrend.21.revenue', 50000)
-            ->where('ordersByStatus.processing', 1)
-            ->where('ordersByStatus.pending_payment', 1));
+            ->missing('stats')
+            ->missing('revenueTrend')
+            ->loadDeferredProps(fn ($deferred) => $deferred
+                ->where('stats.revenue_today', 50000)
+                ->where('stats.revenue_month', 75000)
+                ->where('stats.pending_orders', 1)
+                ->where('stats.customers', 2)
+                ->has('revenueTrend', 31)
+                ->where('revenueTrend.0.label', '1')
+                ->where('revenueTrend.15.revenue', 25000)
+                ->where('revenueTrend.21.revenue', 50000)
+                ->where('ordersByStatus.processing', 1)
+                ->where('ordersByStatus.pending_payment', 1)));
 });
 
 it('returns seven date buckets for the selected weekly revenue period', function () {
@@ -89,9 +92,10 @@ it('returns seven date buckets for the selected weekly revenue period', function
         ->get(route('admin.dashboard', ['period' => 'weekly']))
         ->assertInertia(fn ($page) => $page
             ->where('period', 'weekly')
-            ->has('revenueTrend', 7)
-            ->where('revenueTrend.0.label', '2026-10-19')
-            ->where('revenueTrend.6.label', '2026-10-25'));
+            ->loadDeferredProps(fn ($deferred) => $deferred
+                ->has('revenueTrend', 7)
+                ->where('revenueTrend.0.label', '2026-10-19')
+                ->where('revenueTrend.6.label', '2026-10-25')));
 });
 
 it('returns monthly buckets for the selected yearly revenue period', function () {
@@ -102,9 +106,10 @@ it('returns monthly buckets for the selected yearly revenue period', function ()
         ->get(route('admin.dashboard', ['period' => 'yearly']))
         ->assertInertia(fn ($page) => $page
             ->where('period', 'yearly')
-            ->has('revenueTrend', 12)
-            ->where('revenueTrend.0.label', '1')
-            ->where('revenueTrend.9.label', '10'));
+            ->loadDeferredProps(fn ($deferred) => $deferred
+                ->has('revenueTrend', 12)
+                ->where('revenueTrend.0.label', '1')
+                ->where('revenueTrend.9.label', '10')));
 });
 
 it('forbids customers from viewing the admin dashboard', function () {

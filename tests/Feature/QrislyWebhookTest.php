@@ -237,7 +237,8 @@ it('records payment after cancellation and exposes the order for manual review',
     $admin->forceFill(['is_admin' => true])->save();
     config(['inertia.ssr.enabled' => false]);
     $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
-        ->assertInertia(fn ($page) => $page->where('manualReviewOrders.0.reason', 'paid_after_cancellation'));
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($deferred) => $deferred
+            ->where('manualReviewOrders.0.reason', 'paid_after_cancellation')));
     expect($context['variant']->fresh()->stock)->toBe(5);
     $this->assertDatabaseMissing('cart_items', [
         'user_id' => $context['owner']->id,
@@ -268,7 +269,8 @@ it('sends a paid order with insufficient stock to manual review', function () {
     $admin->forceFill(['is_admin' => true])->save();
     config(['inertia.ssr.enabled' => false]);
     $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
-        ->assertInertia(fn ($page) => $page->where('manualReviewOrders.0.reason', 'insufficient_stock'));
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($deferred) => $deferred
+            ->where('manualReviewOrders.0.reason', 'insufficient_stock')));
 });
 
 it('returns 503 and leaves the order unchanged when provider status cannot be checked', function () {

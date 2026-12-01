@@ -17,10 +17,13 @@ class OrderController extends Controller
     public function index(Request $request): Response
     {
         $status = $request->string('status')->toString();
-        $orders = Order::query()->with('user:id,name')->when(
-            in_array($status, ['pending_payment', 'paid', 'processing', 'rejected', 'cancelled'], true),
-            fn ($query) => $query->where('status', $status),
-        )->latest()->paginate(20)->withQueryString();
+        $orders = Order::query()
+            ->select(['id', 'user_id', 'order_number', 'total', 'status', 'created_at'])
+            ->with('user:id,name')
+            ->when(
+                in_array($status, ['pending_payment', 'paid', 'processing', 'rejected', 'cancelled'], true),
+                fn ($query) => $query->where('status', $status),
+            )->latest()->paginate(20)->withQueryString();
 
         return Inertia::render('admin/orders/index', ['orders' => $orders, 'status' => $status]);
     }

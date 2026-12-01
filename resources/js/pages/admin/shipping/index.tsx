@@ -72,6 +72,7 @@ export default function ShippingIndex({
             <div className="mb-6 flex justify-end">
                 <Link
                     href={adminRoutes.shipping.index.url()}
+                    prefetch
                     className="text-sm font-medium text-primary underline"
                 >
                     {t('admin.newCourier')}
@@ -118,6 +119,7 @@ export default function ShippingIndex({
                                             href={adminRoutes.shipping.index.url(
                                                 { query: { edit: courier.id } },
                                             )}
+                                            prefetch
                                             className="mr-3 font-medium text-primary underline"
                                         >
                                             {t('admin.edit')}

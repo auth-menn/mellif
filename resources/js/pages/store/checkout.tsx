@@ -829,10 +829,7 @@ export default function Checkout({
                                                                     true,
                                                                 ),
                                                             onSuccess: () =>
-                                                                router.reload({
-                                                                    preserveState: true,
-                                                                    preserveScroll: true,
-                                                                }),
+                                                                router.reload(),
                                                             onFinish: () =>
                                                                 setQrisRegenerating(
                                                                     false,

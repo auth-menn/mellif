@@ -78,6 +78,7 @@ export default function CategoriesIndex({
             <div className="mb-6 flex justify-end">
                 <Link
                     href={adminRoutes.categories.index.url()}
+                    prefetch
                     className="text-sm text-primary underline"
                 >
                     {t('admin.newCategory')}
@@ -120,6 +121,7 @@ export default function CategoriesIndex({
                                                     },
                                                 },
                                             )}
+                                            prefetch
                                             className="mr-3 font-medium text-primary underline"
                                         >
                                             {t('admin.edit')}

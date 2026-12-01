@@ -24,24 +24,31 @@ class ProductController extends Controller
      */
     public function index(Request $request): Response
     {
-        $products = Product::query()->with(['category', 'images', 'variants'])->when(
-            $request->filled('search'),
-            fn ($query) => $query->where('name', 'like', '%'.$request->string('search')->toString().'%'),
-        )->latest()->paginate(15)->withQueryString()->through(fn (Product $product): array => [
-            'id' => $product->id,
-            'name' => $product->name,
-            'category' => $product->category ? ['name' => $product->category->name] : null,
-            'images' => $product->images->map(fn ($image): array => [
-                'id' => $image->id,
-                'path' => $image->path,
-                'sort_order' => $image->sort_order,
-            ])->all(),
-            'discounted_price' => $product->discounted_price,
-            'discount_percent' => $product->discount_percent,
-            'is_active' => $product->is_active,
-            'is_featured' => $product->is_featured,
-            'stock' => $product->variants->sum('stock'),
-        ]);
+        $products = Product::query()
+            ->select(['id', 'category_id', 'name', 'price', 'discount_percent', 'is_active', 'is_featured', 'created_at'])
+            ->with([
+                'category:id,name',
+                'images:id,product_id,path,sort_order',
+            ])
+            ->withSum('variants', 'stock')
+            ->when(
+                $request->filled('search'),
+                fn ($query) => $query->where('name', 'like', '%'.$request->string('search')->toString().'%'),
+            )->latest()->paginate(15)->withQueryString()->through(fn (Product $product): array => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'category' => $product->category ? ['name' => $product->category->name] : null,
+                'images' => $product->images->map(fn ($image): array => [
+                    'id' => $image->id,
+                    'path' => $image->path,
+                    'sort_order' => $image->sort_order,
+                ])->all(),
+                'discounted_price' => $product->discounted_price,
+                'discount_percent' => $product->discount_percent,
+                'is_active' => $product->is_active,
+                'is_featured' => $product->is_featured,
+                'stock' => (int) $product->variants_sum_stock,
+            ]);
 
         return Inertia::render('admin/products/index', [
             'products' => $products,
@@ -72,7 +79,13 @@ class ProductController extends Controller
         });
 
         if ($product->is_active) {
-            SendProductLaunchNotifications::dispatch($product->id);
+            $notification = new SendProductLaunchNotifications($product->id);
+
+            if (config('queue.default') === 'sync') {
+                $notification->onConnection('background');
+            }
+
+            dispatch($notification);
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'admin.productCreated']);

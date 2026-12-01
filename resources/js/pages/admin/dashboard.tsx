@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Deferred, Head, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowRight,
@@ -63,6 +63,31 @@ const activityStatuses = [
     { key: 'cancelled', color: 'bg-neutral-500' },
 ] as const;
 
+const deferredDashboardProps = [
+    'stats',
+    'revenueTrend',
+    'ordersByStatus',
+    'recentOrders',
+    'manualReviewOrders',
+];
+
+function DashboardSkeleton() {
+    return (
+        <div className="space-y-6" aria-hidden="true">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                {Array.from({ length: 6 }, (_, index) => (
+                    <div key={index} className="h-28 animate-pulse border border-border bg-card" />
+                ))}
+            </div>
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)]">
+                <div className="h-96 animate-pulse border border-border bg-card" />
+                <div className="h-96 animate-pulse border border-border bg-card" />
+            </div>
+            <div className="h-64 animate-pulse border border-border bg-card" />
+        </div>
+    );
+}
+
 export default function AdminDashboard({
     stats,
     period,
@@ -71,7 +96,7 @@ export default function AdminDashboard({
     recentOrders,
     manualReviewOrders,
 }: {
-    stats: {
+    stats?: {
         orders_today: number;
         pending_orders: number;
         products: number;
@@ -81,52 +106,65 @@ export default function AdminDashboard({
         revenue_month: number;
     };
     period: RevenuePeriod;
-    revenueTrend: RevenuePoint[];
-    ordersByStatus: Record<string, number>;
-    recentOrders: Order[];
-    manualReviewOrders: ManualReviewOrder[];
+    revenueTrend?: RevenuePoint[];
+    ordersByStatus?: Record<string, number>;
+    recentOrders?: Order[];
+    manualReviewOrders?: ManualReviewOrder[];
 }) {
     const { language, setLanguage, t } = useTranslation();
     const locale = language === 'ID' ? 'id-ID' : 'en-US';
-    const maxRevenue = Math.max(...revenueTrend.map((point) => point.revenue), 1);
-    const totalOrders = Object.values(ordersByStatus).reduce(
+    const dashboardStats = stats ?? {
+        orders_today: 0,
+        pending_orders: 0,
+        products: 0,
+        low_stock: 0,
+        customers: 0,
+        revenue_today: 0,
+        revenue_month: 0,
+    };
+    const dashboardRevenueTrend = revenueTrend ?? [];
+    const dashboardOrdersByStatus = ordersByStatus ?? {};
+    const dashboardRecentOrders = recentOrders ?? [];
+    const dashboardManualReviewOrders = manualReviewOrders ?? [];
+    const maxRevenue = Math.max(...dashboardRevenueTrend.map((point) => point.revenue), 1);
+    const totalOrders = Object.values(dashboardOrdersByStatus).reduce(
         (sum, count) => sum + Number(count),
         0,
     );
     const cards = [
         {
             label: t('admin.revenueToday'),
-            value: money(stats.revenue_today),
+            value: money(dashboardStats.revenue_today),
             icon: TrendingUp,
             accent: 'text-emerald-700 bg-emerald-50',
         },
         {
             label: t('admin.revenueMonth'),
-            value: money(stats.revenue_month),
+            value: money(dashboardStats.revenue_month),
             icon: ShoppingBag,
             accent: 'text-blue-700 bg-blue-50',
         },
         {
             label: t('admin.ordersToday'),
-            value: stats.orders_today,
+            value: dashboardStats.orders_today,
             icon: Clock3,
             accent: 'text-violet-700 bg-violet-50',
         },
         {
             label: t('admin.pendingOrders'),
-            value: stats.pending_orders,
+            value: dashboardStats.pending_orders,
             icon: ShoppingBag,
             accent: 'text-amber-800 bg-amber-50',
         },
         {
             label: t('admin.totalProducts'),
-            value: stats.products,
+            value: dashboardStats.products,
             icon: Package,
             accent: 'text-neutral-800 bg-neutral-100',
         },
         {
             label: t('admin.totalCustomers'),
-            value: stats.customers,
+            value: dashboardStats.customers,
             icon: Users,
             accent: 'text-cyan-800 bg-cyan-50',
         },
@@ -174,6 +212,7 @@ export default function AdminDashboard({
                         </div>
                         <Link
                             href={adminRoutes.orders.index.url()}
+                            prefetch
                             className="inline-flex min-h-10 items-center justify-center gap-2 border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
                         >
                             {t('admin.viewOrders')}
@@ -181,6 +220,7 @@ export default function AdminDashboard({
                         </Link>
                         <Link
                             href={adminRoutes.products.index.url()}
+                            prefetch
                             className="inline-flex min-h-10 items-center justify-center gap-2 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                         >
                             {t('admin.viewProducts')}
@@ -189,6 +229,7 @@ export default function AdminDashboard({
                     </div>
                 </section>
 
+                <Deferred data={deferredDashboardProps} fallback={<DashboardSkeleton />}>
                 <section aria-label={t('admin.summary')} className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                     {cards.map(({ label, value, icon: Icon, accent }) => (
                         <article
@@ -239,12 +280,12 @@ export default function AdminDashboard({
                                 ))}
                             </div>
                         </div>
-                        {revenueTrend.some((point) => point.revenue > 0) ? (
+                        {dashboardRevenueTrend.some((point) => point.revenue > 0) ? (
                             <div
                                 className="grid h-64 gap-1 px-4 pb-4 pt-6 sm:gap-2 sm:px-6"
-                                style={{ gridTemplateColumns: `repeat(${revenueTrend.length}, minmax(0, 1fr))` }}
+                                style={{ gridTemplateColumns: `repeat(${dashboardRevenueTrend.length}, minmax(0, 1fr))` }}
                             >
-                                {revenueTrend.map((point, index) => {
+                                {dashboardRevenueTrend.map((point, index) => {
                                     const label = period === 'weekly'
                                         ? new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
                                               new Date(`${point.label}T12:00:00Z`),
@@ -256,7 +297,7 @@ export default function AdminDashboard({
                                             );
                                     const showLabel = period === 'yearly'
                                         || (period === 'weekly')
-                                        || (period === 'monthly' && (index % 5 === 0 || index === revenueTrend.length - 1));
+                                        || (period === 'monthly' && (index % 5 === 0 || index === dashboardRevenueTrend.length - 1));
                                     const barHeight = Math.max(
                                         (point.revenue / maxRevenue) * 100,
                                         point.revenue > 0 ? 8 : 0,
@@ -306,7 +347,7 @@ export default function AdminDashboard({
                             aria-label={t('admin.orderActivity')}
                         >
                             {activityStatuses.map(({ key, color }) => {
-                                const count = Number(ordersByStatus[key] ?? 0);
+                                const count = Number(dashboardOrdersByStatus[key] ?? 0);
 
                                 return count > 0 ? (
                                     <div
@@ -326,7 +367,7 @@ export default function AdminDashboard({
                                         <span className="truncate">{t(statusKeys[key])}</span>
                                     </span>
                                     <span className="font-semibold tabular-nums text-foreground">
-                                        {Number(ordersByStatus[key] ?? 0)}
+                                        {Number(dashboardOrdersByStatus[key] ?? 0)}
                                     </span>
                                 </div>
                             ))}
@@ -338,20 +379,21 @@ export default function AdminDashboard({
                     </article>
                 </section>
 
-                {stats.low_stock > 0 && (
+                {dashboardStats.low_stock > 0 && (
                     <Link
                         href={adminRoutes.products.index.url()}
+                        prefetch
                         className="flex items-center gap-3 border border-amber-300 bg-amber-50 p-4 text-amber-950 transition-colors hover:bg-amber-100"
                     >
                         <AlertTriangle size={20} className="shrink-0" aria-hidden="true" />
                         <span className="min-w-0 flex-1 text-sm font-medium">
-                            {t('admin.lowStock')}: {stats.low_stock}
+                            {t('admin.lowStock')}: {dashboardStats.low_stock}
                         </span>
                         <ArrowRight size={17} aria-hidden="true" />
                     </Link>
                 )}
 
-                {manualReviewOrders.length > 0 && (
+                {dashboardManualReviewOrders.length > 0 && (
                     <section className="overflow-hidden border border-amber-300 bg-card shadow-sm">
                         <div className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 p-5">
                             <AlertTriangle className="mt-0.5 shrink-0 text-amber-800" size={19} aria-hidden="true" />
@@ -371,7 +413,7 @@ export default function AdminDashboard({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {manualReviewOrders.map((order) => (
+                                    {dashboardManualReviewOrders.map((order) => (
                                         <tr key={order.id} className="border-t border-border">
                                             <td className="p-4 font-medium text-foreground">{order.order_number}</td>
                                             <td className="p-4 text-foreground">{order.customer ?? '—'}</td>
@@ -397,6 +439,7 @@ export default function AdminDashboard({
                         </div>
                         <Link
                             href={adminRoutes.orders.index.url()}
+                            prefetch
                             className="inline-flex items-center gap-1 text-sm font-semibold text-foreground underline underline-offset-4 hover:text-muted-foreground"
                         >
                             {t('admin.viewOrders')}
@@ -415,7 +458,7 @@ export default function AdminDashboard({
                                 </tr>
                             </thead>
                             <tbody>
-                                {recentOrders.map((order) => (
+                                {dashboardRecentOrders.map((order) => (
                                     <tr key={order.id} className="border-t border-border transition-colors hover:bg-muted/40">
                                         <td className="whitespace-nowrap p-4 font-semibold text-foreground">{order.order_number}</td>
                                         <td className="p-4 text-foreground">{order.user?.name ?? '—'}</td>
@@ -430,7 +473,7 @@ export default function AdminDashboard({
                                         </td>
                                     </tr>
                                 ))}
-                                {recentOrders.length === 0 && (
+                                {dashboardRecentOrders.length === 0 && (
                                     <tr>
                                         <td colSpan={5} className="p-8 text-center text-muted-foreground">
                                             {t('admin.noOrders')}
@@ -441,6 +484,7 @@ export default function AdminDashboard({
                         </table>
                     </div>
                 </section>
+                </Deferred>
             </div>
         </>
     );

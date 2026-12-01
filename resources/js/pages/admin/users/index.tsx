@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Deferred, Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { AdminStatusBadge } from '@/components/admin/status-badge';
 import { useTranslation } from '@/hooks/use-translation';
@@ -38,14 +38,15 @@ export default function UsersIndex({
 }: {
     users: Page<Customer>;
     filters: { search?: string };
-    stats: { total: number; verified: number; withOrders: number };
+    stats?: { total: number; verified: number; withOrders: number };
 }) {
     const { language, t } = useTranslation();
     const [search, setSearch] = useState(filters.search ?? '');
+    const dashboardStats = stats ?? { total: 0, verified: 0, withOrders: 0 };
     const summary = [
-        [t('admin.totalUsers'), stats.total],
-        [t('admin.verifiedUsers'), stats.verified],
-        [t('admin.usersWithOrders'), stats.withOrders],
+        [t('admin.totalUsers'), dashboardStats.total],
+        [t('admin.verifiedUsers'), dashboardStats.verified],
+        [t('admin.usersWithOrders'), dashboardStats.withOrders],
     ];
 
     return (
@@ -55,6 +56,16 @@ export default function UsersIndex({
                 {t('admin.userMonitoring')}
             </p>
 
+            <Deferred
+                data="stats"
+                fallback={(
+                    <div className="mb-6 grid gap-3 sm:grid-cols-3" aria-hidden="true">
+                        {Array.from({ length: 3 }, (_, index) => (
+                            <div key={index} className="h-20 animate-pulse border border-border bg-card" />
+                        ))}
+                    </div>
+                )}
+            >
             <div className="mb-6 grid gap-3 sm:grid-cols-3">
                 {summary.map(([label, value]) => (
                     <section
@@ -68,6 +79,7 @@ export default function UsersIndex({
                     </section>
                 ))}
             </div>
+            </Deferred>
 
             <form
                 onSubmit={(event) => {
@@ -155,6 +167,7 @@ export default function UsersIndex({
                     <Link
                         key={`${link.label}-${index}`}
                         href={link.url ?? '#'}
+                        prefetch={Boolean(link.url)}
                         preserveState
                         className={`border border-input px-3 py-2 text-sm ${link.active ? 'bg-primary font-semibold text-primary-foreground' : 'bg-card text-foreground hover:bg-muted'} ${!link.url ? 'pointer-events-none text-muted-foreground' : ''}`}
                         dangerouslySetInnerHTML={{ __html: link.label }}

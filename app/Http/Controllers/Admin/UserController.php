@@ -16,12 +16,6 @@ class UserController extends Controller
         $search = $request->string('search')->trim()->toString();
         $customers = User::query()->where('is_admin', false);
 
-        $stats = [
-            'total' => (clone $customers)->count(),
-            'verified' => (clone $customers)->whereNotNull('email_verified_at')->count(),
-            'withOrders' => (clone $customers)->has('orders')->count(),
-        ];
-
         $users = (clone $customers)
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $query) use ($search): void {
@@ -50,7 +44,11 @@ class UserController extends Controller
         return Inertia::render('admin/users/index', [
             'users' => $users,
             'filters' => ['search' => $search],
-            'stats' => $stats,
+            'stats' => Inertia::defer(fn (): array => [
+                'total' => (clone $customers)->count(),
+                'verified' => (clone $customers)->whereNotNull('email_verified_at')->count(),
+                'withOrders' => (clone $customers)->has('orders')->count(),
+            ]),
         ]);
     }
 }
