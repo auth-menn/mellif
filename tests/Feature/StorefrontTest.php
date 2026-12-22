@@ -193,6 +193,8 @@ it('returns Turnstile verification failures as checkout form errors for Inertia 
 it('creates an order with server prices without reducing stock before QRIS payment', function () {
     config(['services.rajaongkir.key' => 'test-key', 'services.rajaongkir.origin_id' => 1391]);
     config([
+        'services.turnstile.site_key' => null,
+        'services.turnstile.secret_key' => null,
         'services.qrisly.key' => 'test-qrisly-key',
         'services.qrisly.qris_id' => 123,
         'services.qrisly.base_url' => 'https://api-sandbox.collaborator.komerce.id/user',
@@ -258,6 +260,10 @@ it('creates an order with server prices without reducing stock before QRIS payme
         'qrisly_history_id' => 8759,
         'qris_final_amount' => 318001,
         'qris_payment_status' => 'unpaid',
+    ]);
+    $this->assertDatabaseHas('users', [
+        'id' => $user->id,
+        'phone' => '08123456789',
     ]);
     Http::assertSent(fn ($request): bool => $request->url() === 'https://rajaongkir.komerce.id/api/v1/calculate/domestic-cost'
         && (int) $request['weight'] === 1000

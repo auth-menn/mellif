@@ -168,6 +168,8 @@ class CheckoutController extends Controller
                 'stock_deducted' => $paymentMethod->code !== 'qris',
             ]);
 
+            $request->user()->forceFill(['phone' => $data['phone']])->save();
+
             if ($paymentMethod->code !== 'qris') {
                 foreach ($quantitiesByVariant as $variantId => $quantity) {
                     $variants->get((int) $variantId)->decrement('stock', $quantity);
