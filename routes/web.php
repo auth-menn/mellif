@@ -72,7 +72,6 @@ Route::middleware(['auth', 'admin', 'noindex'])->prefix('admin')->name('admin.')
     Route::resource('shipping', ShippingCourierController::class);
     Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-    Route::post('orders/{order}/confirm-payment', [OrderController::class, 'confirmPayment'])->name('orders.confirm-payment');
     Route::patch('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::get('home-settings', [HomeSettingsController::class, 'edit'])->name('home-settings.edit');

@@ -35,26 +35,35 @@ class OrderController extends Controller
         return Inertia::render('admin/orders/show', ['order' => $order->load(['user:id,name,email', 'items'])]);
     }
 
-    public function confirmPayment(Request $request, Order $order, QrisPaymentSettlement $settlement): RedirectResponse
+    public function update(ChangeOrderStatusRequest $request, Order $order, QrisPaymentSettlement $settlement): RedirectResponse
     {
-        $settlement->confirmManually($order);
-        Log::info('QRIS payment manually confirmed by admin.', [
-            'admin_id' => $request->user()->id,
-            'order_id' => $order->id,
-        ]);
+        $newStatus = $request->validated('status');
+        if ($newStatus === 'processing'
+            && $order->payment_method_code === 'qris'
+            && $order->status === 'pending_payment'
+            && $order->qris_payment_status !== 'paid') {
+            $settlement->confirmManually($order, $request->validated('notes'));
+            Log::info('QRIS payment manually confirmed by admin.', [
+                'admin_id' => $request->user()->id,
+                'order_id' => $order->id,
+            ]);
 
-        return Inertia::flash('toast', ['type' => 'success', 'message' => 'admin.orderPaymentConfirmed'])->back();
-    }
+            return Inertia::flash('toast', ['type' => 'success', 'message' => 'admin.orderPaymentConfirmed'])->back();
+        }
 
-    public function update(ChangeOrderStatusRequest $request, Order $order): RedirectResponse
-    {
-        DB::transaction(function () use ($request, $order): void {
+        DB::transaction(function () use ($request, $order, $newStatus): void {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
-            $newStatus = $request->validated('status');
             $terminalStatuses = ['rejected', 'cancelled'];
 
             if (in_array($lockedOrder->status, $terminalStatuses, true)) {
                 abort(422, 'Status pesanan yang sudah ditutup tidak dapat diubah.');
+            }
+
+            if ($newStatus === 'processing'
+                && $lockedOrder->payment_method_code === 'qris'
+                && $lockedOrder->qris_payment_status === 'paid'
+                && ! $lockedOrder->stock_deducted) {
+                abort(422, 'Pesanan dibayar ini harus menyelesaikan peninjauan stok terlebih dahulu.');
             }
 
             if (in_array($newStatus, $terminalStatuses, true) && $lockedOrder->stock_deducted) {

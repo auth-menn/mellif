@@ -312,9 +312,9 @@ it('manually confirms an expired QRIS payment and settles stock and cart once', 
     ]);
 
     $this->actingAs($admin)
-        ->post(route('admin.orders.confirm-payment', $order))
+        ->patch(route('admin.orders.update', $order), ['status' => 'processing'])
         ->assertRedirect();
-    $this->post(route('admin.orders.confirm-payment', $order))->assertUnprocessable();
+    $this->patch(route('admin.orders.update', $order), ['status' => 'processing'])->assertRedirect();
 
     $this->assertDatabaseHas('orders', [
         'id' => $order->id,
@@ -349,8 +349,40 @@ it('does not let customers manually confirm QRIS payments', function () {
     ]);
 
     $this->actingAs($buyer)
-        ->post(route('admin.orders.confirm-payment', $order))
+        ->patch(route('admin.orders.update', $order), ['status' => 'processing'])
         ->assertForbidden();
+});
+
+it('keeps paid QRIS orders with insufficient stock in manual review', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+    $buyer = User::factory()->create();
+    $order = Order::query()->create([
+        'user_id' => $buyer->id,
+        'order_number' => 'MLF-MANUAL-QRIS-STOCK-REVIEW',
+        'recipient_name' => $buyer->name,
+        'phone' => '08123456789',
+        'address' => 'Jakarta',
+        'shipping_courier' => 'JNE',
+        'shipping_cost' => 18000,
+        'payment_method' => 'QRIS',
+        'payment_method_code' => 'qris',
+        'subtotal' => 100000,
+        'total' => 118000,
+        'status' => 'paid',
+        'qris_payment_status' => 'paid',
+        'stock_deducted' => false,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.orders.update', $order), ['status' => 'processing'])
+        ->assertUnprocessable();
+
+    $this->assertDatabaseHas('orders', [
+        'id' => $order->id,
+        'status' => 'paid',
+        'qris_payment_status' => 'paid',
+        'stock_deducted' => false,
+    ]);
 });
 
 it('updates the legacy home hero image', function () {

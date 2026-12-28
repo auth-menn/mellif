@@ -14,10 +14,10 @@ use Throwable;
 
 class QrisPaymentSettlement
 {
-    public function synchronize(Order $order, string $status, string $event = 'payment.status', bool $manualConfirmation = false): Order
+    public function synchronize(Order $order, string $status, string $event = 'payment.status', bool $manualConfirmation = false, ?string $manualNotes = null): Order
     {
         $paymentWasConfirmed = false;
-        $settledOrder = DB::transaction(function () use ($order, $status, $event, $manualConfirmation, &$paymentWasConfirmed): Order {
+        $settledOrder = DB::transaction(function () use ($order, $status, $event, $manualConfirmation, $manualNotes, &$paymentWasConfirmed): Order {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
 
             if ($manualConfirmation) {
@@ -65,6 +65,9 @@ class QrisPaymentSettlement
             }
 
             $updates = ['qris_payment_status' => 'paid'];
+            if ($manualConfirmation && $manualNotes !== null) {
+                $updates['notes'] = $manualNotes;
+            }
 
             if ($lockedOrder->status === 'pending_payment' && ! $lockedOrder->stock_deducted) {
                 $quantitiesByVariant = $lockedOrder->items
@@ -122,9 +125,9 @@ class QrisPaymentSettlement
         return $settledOrder;
     }
 
-    public function confirmManually(Order $order): Order
+    public function confirmManually(Order $order, ?string $notes = null): Order
     {
-        return $this->synchronize($order, 'paid', 'admin.manual_confirmation', manualConfirmation: true);
+        return $this->synchronize($order, 'paid', 'admin.manual_confirmation', manualConfirmation: true, manualNotes: $notes);
     }
 
     private function notifyPaymentConfirmed(Order $order): void
