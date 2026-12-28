@@ -1,5 +1,7 @@
 <?php
 
+use App\Mail\OrderPaymentConfirmed;
+use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
@@ -7,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\StoreSetting;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 it('forbids non-admin users from the admin area', function () {
@@ -261,6 +264,93 @@ it('restores order stock only once when rejecting an order', function () {
     expect($variant->fresh()->stock)->toBe(4);
     $this->patch(route('admin.orders.update', $order), ['status' => 'cancelled'])->assertUnprocessable();
     expect($variant->fresh()->stock)->toBe(4);
+});
+
+it('manually confirms an expired QRIS payment and settles stock and cart once', function () {
+    Mail::fake();
+    $admin = User::factory()->create(['is_admin' => true]);
+    $buyer = User::factory()->create();
+    $category = Category::query()->create(['name' => 'Manual QRIS', 'slug' => 'manual-qris']);
+    $product = Product::query()->create([
+        'category_id' => $category->id,
+        'name' => 'Manual QRIS Tee',
+        'slug' => 'manual-qris-tee',
+        'description' => 'Cotton',
+        'price' => 100000,
+        'is_active' => true,
+    ]);
+    $variant = ProductVariant::query()->create(['product_id' => $product->id, 'size' => 'M', 'stock' => 5]);
+    $order = Order::query()->create([
+        'user_id' => $buyer->id,
+        'order_number' => 'MLF-MANUAL-QRIS-001',
+        'recipient_name' => $buyer->name,
+        'phone' => '08123456789',
+        'address' => 'Jakarta',
+        'shipping_courier' => 'JNE',
+        'shipping_cost' => 18000,
+        'payment_method' => 'QRIS',
+        'payment_method_code' => 'qris',
+        'subtotal' => 200000,
+        'total' => 218000,
+        'status' => 'pending_payment',
+        'stock_deducted' => false,
+        'qrisly_history_id' => 8801,
+        'qris_payment_status' => 'expired',
+    ]);
+    $order->items()->create([
+        'product_id' => $product->id,
+        'variant_id' => $variant->id,
+        'product_name' => $product->name,
+        'size' => 'M',
+        'qty' => 2,
+        'unit_price' => 100000,
+    ]);
+    CartItem::query()->create([
+        'user_id' => $buyer->id,
+        'product_variant_id' => $variant->id,
+        'quantity' => 2,
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.orders.confirm-payment', $order))
+        ->assertRedirect();
+    $this->post(route('admin.orders.confirm-payment', $order))->assertUnprocessable();
+
+    $this->assertDatabaseHas('orders', [
+        'id' => $order->id,
+        'status' => 'processing',
+        'qris_payment_status' => 'paid',
+        'stock_deducted' => true,
+    ]);
+    expect($variant->fresh()->stock)->toBe(3);
+    $this->assertDatabaseMissing('cart_items', [
+        'user_id' => $buyer->id,
+        'product_variant_id' => $variant->id,
+    ]);
+    Mail::assertQueued(OrderPaymentConfirmed::class, 2);
+});
+
+it('does not let customers manually confirm QRIS payments', function () {
+    $buyer = User::factory()->create();
+    $order = Order::query()->create([
+        'user_id' => $buyer->id,
+        'order_number' => 'MLF-MANUAL-QRIS-FORBIDDEN',
+        'recipient_name' => $buyer->name,
+        'phone' => '08123456789',
+        'address' => 'Jakarta',
+        'shipping_courier' => 'JNE',
+        'shipping_cost' => 18000,
+        'payment_method' => 'QRIS',
+        'payment_method_code' => 'qris',
+        'subtotal' => 100000,
+        'total' => 118000,
+        'status' => 'pending_payment',
+        'qris_payment_status' => 'expired',
+    ]);
+
+    $this->actingAs($buyer)
+        ->post(route('admin.orders.confirm-payment', $order))
+        ->assertForbidden();
 });
 
 it('updates the legacy home hero image', function () {

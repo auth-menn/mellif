@@ -14,11 +14,21 @@ use Throwable;
 
 class QrisPaymentSettlement
 {
-    public function synchronize(Order $order, string $status, string $event = 'payment.status'): Order
+    public function synchronize(Order $order, string $status, string $event = 'payment.status', bool $manualConfirmation = false): Order
     {
         $paymentWasConfirmed = false;
-        $settledOrder = DB::transaction(function () use ($order, $status, $event, &$paymentWasConfirmed): Order {
+        $settledOrder = DB::transaction(function () use ($order, $status, $event, $manualConfirmation, &$paymentWasConfirmed): Order {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+
+            if ($manualConfirmation) {
+                abort_unless(
+                    $lockedOrder->payment_method_code === 'qris'
+                        && $lockedOrder->status === 'pending_payment'
+                        && $lockedOrder->qris_payment_status !== 'paid',
+                    422,
+                    'Pesanan ini tidak dapat dikonfirmasi secara manual.',
+                );
+            }
 
             if ($status === 'paid') {
                 $variantIds = $lockedOrder->items->pluck('variant_id')->filter()->unique();
@@ -110,6 +120,11 @@ class QrisPaymentSettlement
         }
 
         return $settledOrder;
+    }
+
+    public function confirmManually(Order $order): Order
+    {
+        return $this->synchronize($order, 'paid', 'admin.manual_confirmation', manualConfirmation: true);
     }
 
     private function notifyPaymentConfirmed(Order $order): void

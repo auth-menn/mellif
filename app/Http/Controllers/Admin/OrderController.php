@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangeOrderStatusRequest;
 use App\Models\Order;
 use App\Models\ProductVariant;
+use App\Services\QrisPaymentSettlement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,6 +33,17 @@ class OrderController extends Controller
     public function show(Order $order): Response
     {
         return Inertia::render('admin/orders/show', ['order' => $order->load(['user:id,name,email', 'items'])]);
+    }
+
+    public function confirmPayment(Request $request, Order $order, QrisPaymentSettlement $settlement): RedirectResponse
+    {
+        $settlement->confirmManually($order);
+        Log::info('QRIS payment manually confirmed by admin.', [
+            'admin_id' => $request->user()->id,
+            'order_id' => $order->id,
+        ]);
+
+        return Inertia::flash('toast', ['type' => 'success', 'message' => 'admin.orderPaymentConfirmed'])->back();
     }
 
     public function update(ChangeOrderStatusRequest $request, Order $order): RedirectResponse

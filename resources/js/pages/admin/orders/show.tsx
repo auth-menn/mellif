@@ -13,6 +13,8 @@ type Order = {
     id: number;
     order_number: string;
     status: string;
+    payment_method_code: string;
+    qris_payment_status: string | null;
     recipient_name: string;
     phone: string;
     address: string;
@@ -43,9 +45,14 @@ const statusKeys: Record<string, TranslationKey> = {
 export default function OrderShow({ order }: { order: Order }) {
     const { t } = useTranslation();
     const form = useForm({ status: 'processing', notes: order.notes ?? '' });
+    const paymentForm = useForm({});
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [confirmPaymentOpen, setConfirmPaymentOpen] = useState(false);
     const [processing, setProcessing] = useState(false);
     const canUpdate = !['rejected', 'cancelled'].includes(order.status);
+    const canConfirmPayment = order.payment_method_code === 'qris'
+        && order.status === 'pending_payment'
+        && order.qris_payment_status !== 'paid';
     const saveOrder = (): void => {
         setProcessing(true);
         form.patch(adminRoutes.orders.update.url({ order: order.id }), {
@@ -53,6 +60,11 @@ export default function OrderShow({ order }: { order: Order }) {
                 setProcessing(false);
                 setConfirmOpen(false);
             },
+        });
+    };
+    const confirmPayment = (): void => {
+        paymentForm.post(adminRoutes.orders.confirmPayment.url({ order: order.id }), {
+            onFinish: () => setConfirmPaymentOpen(false),
         });
     };
     return (
@@ -166,6 +178,21 @@ export default function OrderShow({ order }: { order: Order }) {
                     <p className="text-xs text-muted-foreground">
                         {t('admin.payment')}: {order.payment_method}
                     </p>
+                    {order.payment_method_code === 'qris' && order.qris_payment_status === 'paid' && (
+                        <p className="text-sm font-medium text-emerald-700">
+                            {t('admin.paymentConfirmed')}
+                        </p>
+                    )}
+                    {canConfirmPayment && (
+                        <button
+                            type="button"
+                            disabled={paymentForm.processing}
+                            onClick={() => setConfirmPaymentOpen(true)}
+                            className="w-full bg-emerald-700 py-3 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50"
+                        >
+                            {t('admin.confirmPayment')}
+                        </button>
+                    )}
                     {canUpdate && (
                         <form
                             onSubmit={(event) => {
@@ -232,6 +259,16 @@ export default function OrderShow({ order }: { order: Order }) {
                 title={t('admin.confirmTitle')}
                 description={t('admin.confirmUpdate')}
                 confirmLabel={t('admin.confirm')}
+                cancelLabel={t('common.cancel')}
+            />
+            <ConfirmDialog
+                open={confirmPaymentOpen}
+                onOpenChange={setConfirmPaymentOpen}
+                onConfirm={confirmPayment}
+                processing={paymentForm.processing}
+                title={t('admin.confirmPaymentTitle')}
+                description={t('admin.confirmPaymentDescription')}
+                confirmLabel={t('admin.confirmPayment')}
                 cancelLabel={t('common.cancel')}
             />
         </>
